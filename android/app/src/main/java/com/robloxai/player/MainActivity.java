@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
             AiCore.Reply reply = aiCore.handle(taskInput.getText().toString());
             taskResult.setText(reply.title + "\n" + reply.message
                 .replace("\\n", "\n")
-                + "\\nToplam görev: " + aiCore.getTaskCount());
+                + "\nToplam görev: " + aiCore.getTaskCount());
         });
         root.addView(runTaskButton);
 
