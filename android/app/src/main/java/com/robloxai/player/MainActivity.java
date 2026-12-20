@@ -16,9 +16,10 @@ import android.hardware.display.VirtualDisplay;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
+import android.view.ViewGroup;
 
 import java.nio.ByteBuffer;
 
@@ -30,6 +31,9 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button startButton;
     private Button stopButton;
+    private ImageView preview;
+    private Bitmap latestFrame;
+    private volatile long lastFrameUpdate;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -37,29 +41,35 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(28, 40, 28, 28);
+        root.setPadding(24, 32, 24, 24);
         root.setBackgroundColor(0xFF101827);
 
         TextView title = new TextView(this);
         title.setText("ROBLOX AI PLAYER");
         title.setTextColor(0xFFFFFFFF);
-        title.setTextSize(24);
-        title.setPadding(0, 0, 0, 24);
+        title.setTextSize(23);
+        title.setPadding(0, 0, 0, 12);
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Ekran gözlem modu\nRoblox'u kendin aç. Ekran görüntüsü almak için aşağıdaki düğmeye bas ve Android izin penceresini onayla.");
+        info.setText("Ekran gözlem modu\nRoblox'u aç, gözlem iznini ver ve oyuna dön. Uygulamaya geri geldiğinde alınan son kareyi burada görebilirsin.");
         info.setTextColor(0xFFD1D5DB);
-        info.setTextSize(16);
-        info.setPadding(0, 0, 0, 24);
+        info.setTextSize(14);
+        info.setPadding(0, 0, 0, 12);
         root.addView(info);
 
         status = new TextView(this);
         status.setText("Durum: Bekliyor");
         status.setTextColor(0xFF93C5FD);
-        status.setTextSize(16);
-        status.setPadding(0, 0, 0, 24);
+        status.setTextSize(15);
+        status.setPadding(0, 0, 0, 12);
         root.addView(status);
+
+        preview = new ImageView(this);
+        preview.setBackgroundColor(0xFF050A12);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        root.addView(preview, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(280)));
 
         startButton = new Button(this);
         startButton.setText("Ekran gözlemini başlat");
@@ -67,12 +77,16 @@ public class MainActivity extends Activity {
         root.addView(startButton);
 
         stopButton = new Button(this);
-        stopButton.setText("Durdur");
+        stopButton.setText("Gözlemi durdur");
         stopButton.setEnabled(false);
         stopButton.setOnClickListener(v -> stopCapture());
         root.addView(stopButton);
 
         setContentView(root);
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     private void requestCapture() {
@@ -95,6 +109,12 @@ public class MainActivity extends Activity {
             MediaProjectionManager manager =
                 (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
             projection = manager.getMediaProjection(resultCode, data);
+            projection.registerCallback(new MediaProjection.Callback() {
+                @Override
+                public void onStop() {
+                    runOnUiThread(() -> stopCapture());
+                }
+            }, null);
 
             DisplayMetrics metrics = new DisplayMetrics();
             WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -108,24 +128,48 @@ public class MainActivity extends Activity {
             imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
             imageReader.setOnImageAvailableListener(reader -> {
                 Image image = null;
+                Bitmap padded = null;
+                Bitmap frame = null;
                 try {
                     image = reader.acquireLatestImage();
                     if (image == null) return;
+
                     Image.Plane plane = image.getPlanes()[0];
                     ByteBuffer buffer = plane.getBuffer();
                     int pixelStride = plane.getPixelStride();
                     int rowStride = plane.getRowStride();
                     int rowPadding = rowStride - pixelStride * width;
-                    Bitmap bitmap = Bitmap.createBitmap(
+
+                    padded = Bitmap.createBitmap(
                         width + rowPadding / pixelStride, height, Bitmap.Config.ARGB_8888);
-                    bitmap.copyPixelsFromBuffer(buffer);
-                    Bitmap frame = Bitmap.createBitmap(bitmap, 0, 0, width, height);
-                    bitmap.recycle();
-                    frame.recycle();
-                    runOnUiThread(() -> status.setText("Durum: Ekran alınıyor • Görüntü cihazda işleniyor"));
+                    buffer.rewind();
+                    padded.copyPixelsFromBuffer(buffer);
+                    frame = Bitmap.createBitmap(padded, 0, 0, width, height);
+                    Bitmap deliver = frame;
+                    frame = null;
+
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) {
+                            deliver.recycle();
+                            return;
+                        }
+                        Bitmap previous = latestFrame;
+                        latestFrame = deliver;
+                        preview.setImageBitmap(latestFrame);
+                        if (previous != null && previous != deliver && !previous.isRecycled()) {
+                            previous.recycle();
+                        }
+                        long now = System.currentTimeMillis();
+                        if (now - lastFrameUpdate > 1500) {
+                            lastFrameUpdate = now;
+                            status.setText("Durum: Ekran görüntüsü alınıyor • Henüz AI analizi yok");
+                        }
+                    });
                 } catch (Exception e) {
                     runOnUiThread(() -> status.setText("Durum: Görüntü alınamadı"));
                 } finally {
+                    if (frame != null && !frame.isRecycled()) frame.recycle();
+                    if (padded != null && !padded.isRecycled()) padded.recycle();
                     if (image != null) image.close();
                 }
             }, null);
@@ -141,7 +185,6 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             status.setText("Durum: Başlatılamadı");
             stopCapture();
-            Toast.makeText(this, "Ekran gözlemi başlatılamadı.", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -151,12 +194,14 @@ public class MainActivity extends Activity {
             virtualDisplay = null;
         }
         if (imageReader != null) {
+            imageReader.setOnImageAvailableListener(null, null);
             imageReader.close();
             imageReader = null;
         }
         if (projection != null) {
-            projection.stop();
+            MediaProjection old = projection;
             projection = null;
+            old.stop();
         }
         if (status != null) status.setText("Durum: Durduruldu");
         if (startButton != null) startButton.setEnabled(true);
@@ -166,6 +211,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopCapture();
+        if (latestFrame != null && !latestFrame.isRecycled()) {
+            latestFrame.recycle();
+            latestFrame = null;
+        }
         super.onDestroy();
     }
 }
