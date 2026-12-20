@@ -29,11 +29,14 @@ public class MainActivity extends Activity {
     private VirtualDisplay virtualDisplay;
     private ImageReader imageReader;
     private TextView status;
+    private TextView analysis;
+    private TextView advice;
     private Button startButton;
     private Button stopButton;
     private ImageView preview;
     private Bitmap latestFrame;
-    private volatile long lastFrameUpdate;
+    private Bitmap previousAnalysisFrame;
+    private volatile long lastAnalysisTime;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -41,35 +44,49 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 32, 24, 24);
+        root.setPadding(22, 28, 22, 20);
         root.setBackgroundColor(0xFF101827);
 
         TextView title = new TextView(this);
         title.setText("ROBLOX AI PLAYER");
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(23);
-        title.setPadding(0, 0, 0, 12);
+        title.setPadding(0, 0, 0, 10);
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Ekran gözlem modu\nRoblox'u aç, gözlem iznini ver ve oyuna dön. Uygulamaya geri geldiğinde alınan son kareyi burada görebilirsin.");
+        info.setText("Roblox'u açıp ekran gözlem iznini ver. Bu sürüm görüntüdeki parlaklık ve hareket değişimini cihazda ölçer; oyun nesnelerini veya görevleri henüz tanımaz.");
         info.setTextColor(0xFFD1D5DB);
-        info.setTextSize(14);
-        info.setPadding(0, 0, 0, 12);
+        info.setTextSize(13);
+        info.setPadding(0, 0, 0, 10);
         root.addView(info);
 
         status = new TextView(this);
         status.setText("Durum: Bekliyor");
         status.setTextColor(0xFF93C5FD);
-        status.setTextSize(15);
-        status.setPadding(0, 0, 0, 12);
+        status.setTextSize(14);
+        status.setPadding(0, 0, 0, 8);
         root.addView(status);
 
         preview = new ImageView(this);
         preview.setBackgroundColor(0xFF050A12);
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         root.addView(preview, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(280)));
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
+
+        analysis = new TextView(this);
+        analysis.setText("Görüntü analizi: Henüz veri yok");
+        analysis.setTextColor(0xFFE5E7EB);
+        analysis.setTextSize(14);
+        analysis.setPadding(0, 12, 0, 6);
+        root.addView(analysis);
+
+        advice = new TextView(this);
+        advice.setText("Öneri: Ekran gözlemini başlat.");
+        advice.setTextColor(0xFF86EFAC);
+        advice.setTextSize(14);
+        advice.setPadding(0, 0, 0, 8);
+        root.addView(advice);
 
         startButton = new Button(this);
         startButton.setText("Ekran gözlemini başlat");
@@ -148,23 +165,7 @@ public class MainActivity extends Activity {
                     Bitmap deliver = frame;
                     frame = null;
 
-                    runOnUiThread(() -> {
-                        if (isFinishing() || isDestroyed()) {
-                            deliver.recycle();
-                            return;
-                        }
-                        Bitmap previous = latestFrame;
-                        latestFrame = deliver;
-                        preview.setImageBitmap(latestFrame);
-                        if (previous != null && previous != deliver && !previous.isRecycled()) {
-                            previous.recycle();
-                        }
-                        long now = System.currentTimeMillis();
-                        if (now - lastFrameUpdate > 1500) {
-                            lastFrameUpdate = now;
-                            status.setText("Durum: Ekran görüntüsü alınıyor • Henüz AI analizi yok");
-                        }
-                    });
+                    runOnUiThread(() -> showFrame(deliver));
                 } catch (Exception e) {
                     runOnUiThread(() -> status.setText("Durum: Görüntü alınamadı"));
                 } finally {
@@ -186,6 +187,33 @@ public class MainActivity extends Activity {
             status.setText("Durum: Başlatılamadı");
             stopCapture();
         }
+    }
+
+    private void showFrame(Bitmap frame) {
+        if (isFinishing() || isDestroyed()) {
+            frame.recycle();
+            return;
+        }
+
+        Bitmap oldFull = latestFrame;
+        latestFrame = frame;
+        preview.setImageBitmap(frame);
+        if (oldFull != null && oldFull != frame && !oldFull.isRecycled()) oldFull.recycle();
+
+        long now = System.currentTimeMillis();
+        if (now - lastAnalysisTime < 1200) return;
+        lastAnalysisTime = now;
+
+        Bitmap small = Bitmap.createScaledBitmap(frame, 160, 90, true);
+        GameAdvisor.Result result = GameAdvisor.analyze(small, previousAnalysisFrame);
+        analysis.setText("Analiz: " + result.details);
+        advice.setText("Öneri: " + result.advice);
+
+        if (previousAnalysisFrame != null && !previousAnalysisFrame.isRecycled()) {
+            previousAnalysisFrame.recycle();
+        }
+        previousAnalysisFrame = small;
+        status.setText("Durum: Gözlem açık • Yerel analiz etkin");
     }
 
     private void stopCapture() {
@@ -214,6 +242,10 @@ public class MainActivity extends Activity {
         if (latestFrame != null && !latestFrame.isRecycled()) {
             latestFrame.recycle();
             latestFrame = null;
+        }
+        if (previousAnalysisFrame != null && !previousAnalysisFrame.isRecycled()) {
+            previousAnalysisFrame.recycle();
+            previousAnalysisFrame = null;
         }
         super.onDestroy();
     }
