@@ -16,6 +16,7 @@ import android.hardware.display.VirtualDisplay;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -36,6 +37,7 @@ public class MainActivity extends Activity {
     private ImageView preview;
     private Bitmap latestFrame;
     private Bitmap previousAnalysisFrame;
+    private AiCore aiCore;
     private volatile long lastAnalysisTime;
 
     @Override
@@ -46,6 +48,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(22, 28, 22, 20);
         root.setBackgroundColor(0xFF101827);
+        aiCore = new AiCore(this);
 
         TextView title = new TextView(this);
         title.setText("ROBLOX AI PLAYER");
@@ -87,6 +90,39 @@ public class MainActivity extends Activity {
         advice.setTextSize(14);
         advice.setPadding(0, 0, 0, 8);
         root.addView(advice);
+
+        TextView hubTitle = new TextView(this);
+        hubTitle.setText("ÇOK AMAÇLI AI MERKEZİ");
+        hubTitle.setTextColor(0xFFFFFFFF);
+        hubTitle.setTextSize(17);
+        hubTitle.setPadding(0, 14, 0, 6);
+        root.addView(hubTitle);
+
+        EditText taskInput = new EditText(this);
+        taskInput.setSingleLine(false);
+        taskInput.setMinLines(2);
+        taskInput.setHint("Görevini yaz: oyun, kodlama, araştırma veya genel...");
+        taskInput.setTextColor(0xFFFFFFFF);
+        taskInput.setHintTextColor(0xFF9CA3AF);
+        taskInput.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF64748B));
+        root.addView(taskInput, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(76)));
+
+        TextView taskResult = new TextView(this);
+        taskResult.setText("AI merkezi hazır • " + aiCore.getTaskCount() + " kayıtlı görev");
+        taskResult.setTextColor(0xFFD1D5DB);
+        taskResult.setTextSize(13);
+        taskResult.setPadding(0, 6, 0, 6);
+        root.addView(taskResult);
+
+        Button runTaskButton = new Button(this);
+        runTaskButton.setText("AI GÖREVİNİ YÖNLENDİR");
+        runTaskButton.setOnClickListener(v -> {
+            AiCore.Reply reply = aiCore.handle(taskInput.getText().toString());
+            taskResult.setText(reply.title + "\\n" + reply.message
+                + "\\nToplam görev: " + aiCore.getTaskCount());
+        });
+        root.addView(runTaskButton);
 
         startButton = new Button(this);
         startButton.setText("Ekran gözlemini başlat");
