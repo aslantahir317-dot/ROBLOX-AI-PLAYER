@@ -20,6 +20,7 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.ScrollView;
 import android.view.ViewGroup;
 
 import java.nio.ByteBuffer;
@@ -136,7 +137,10 @@ public class MainActivity extends Activity {
         stopButton.setOnClickListener(v -> stopCapture());
         root.addView(stopButton);
 
-        setContentView(root);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(root);
+        setContentView(scroll);
     }
 
     private int dp(int value) {
