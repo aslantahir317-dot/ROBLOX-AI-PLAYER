@@ -119,7 +119,8 @@ public class MainActivity extends Activity {
         runTaskButton.setText("AI GÖREVİNİ YÖNLENDİR");
         runTaskButton.setOnClickListener(v -> {
             AiCore.Reply reply = aiCore.handle(taskInput.getText().toString());
-            taskResult.setText(reply.title + "\\n" + reply.message
+            taskResult.setText(reply.title + "\n" + reply.message
+                .replace("\\n", "\n")
                 + "\\nToplam görev: " + aiCore.getTaskCount());
         });
         root.addView(runTaskButton);
